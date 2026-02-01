@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Amharic Translator Mic</title>
+    <script src="/static/socket.io.min.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #0f172a;
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+            text-align: center;
+        }
+
+        #status {
+            margin-bottom: 20px;
+            font-size: 1.2rem;
+            color: #94a3b8;
+        }
+
+        #record-btn {
+            width: 150px;
+            height: 150px;
+            border-radius: 50%;
+            border: none;
+            background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+            color: white;
+            font-size: 1.5rem;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 10px 25px -5px rgba(59, 130, 246, 0.5);
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 30px;
+        }
+
+        #record-btn:active {
+            transform: scale(0.95);
+        }
+
+        #record-btn.recording {
+            background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+            box-shadow: 0 0 20px rgba(239, 68, 68, 0.6);
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                transform: scale(1);
+                box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+            }
+
+            70% {
+                transform: scale(1.05);
+                box-shadow: 0 0 0 15px rgba(239, 68, 68, 0);
+            }
+
+            100% {
+                transform: scale(1);
+                box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+            }
+        }
+
+        #transcription-box {
+            width: 100%;
+            max-width: 500px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            padding: 20px;
+            min-height: 150px;
+            max-height: 300px;
+            overflow-y: auto;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            font-size: 1.1rem;
+            line-height: 1.6;
+        }
+
+        .orig {
+            color: #cbd5e1;
+            font-style: italic;
+            font-size: 0.9rem;
+            margin-bottom: 5px;
+        }
+
+        .trans {
+            color: #60a5fa;
+            font-weight: bold;
+        }
+
+        .entry {
+            margin-bottom: 15px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            padding-bottom: 10px;
+        }
+
+        #mic-select:hover {
+            border-color: rgba(59, 130, 246, 0.5);
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        #mic-select:focus {
+            outline: none;
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+        }
+
+        #mic-select option {
+            background: #1e293b;
+            color: white;
+        }
+
+        /* Volume Slider Styling */
+        #volume-slider {
+            -webkit-appearance: none;
+            appearance: none;
+        }
+
+        #volume-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+            cursor: pointer;
+            border-radius: 50%;
+            box-shadow: 0 2px 6px rgba(59, 130, 246, 0.4);
+        }
+
+        #volume-slider::-moz-range-thumb {
+            width: 18px;
+            height: 18px;
+            background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+            cursor: pointer;
+            border-radius: 50%;
+            border: none;
+            box-shadow: 0 2px 6px rgba(59, 130, 246, 0.4);
+        }
+
+        #volume-slider::-webkit-slider-runnable-track {
+            background: linear-gradient(to right, #3b82f6 0%, #60a5fa 100%);
+            height: 6px;
+            border-radius: 5px;
+        }
+
+        #volume-slider::-moz-range-track {
+            background: linear-gradient(to right, #3b82f6 0%, #60a5fa 100%);
+            height: 6px;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="status">Ready to start</div>
+
+    <!-- Microphone Selector -->
+    <div id="mic-selector-container" style="margin-bottom: 20px;">
+        <label for="mic-select" style="display: block; margin-bottom: 8px; color: #94a3b8; font-size: 0.9rem;">
+            Select Microphone:
+        </label>
+        <select id="mic-select" style="
+            width: 300px;
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            color: white;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        ">
+            <option value="">Default Microphone</option>
+        </select>
+        <div style="margin-top: 8px; font-size: 0.75rem; color: #64748b; max-width: 300px; line-height: 1.4;">
+            💡 <b>Tip:</b> Use speakerphone during calls for best results. The mic will capture both your voice and the
+            call audio.
+        </div>
+    </div>
+
+    <!-- Volume Control -->
+    <div id="volume-control-container" style="margin-bottom: 20px;">
+        <label for="volume-slider" style="display: block; margin-bottom: 8px; color: #94a3b8; font-size: 0.9rem;">
+            Input Gain: <span id="volume-value" style="color: #60a5fa; font-weight: bold;">1.0x</span>
+        </label>
+        <input type="range" id="volume-slider" min="1" max="50" value="10" step="1" style="
+            width: 300px;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 5px;
+            outline: none;
+            cursor: pointer;
+        ">
+        <div style="margin-top: 6px; font-size: 0.7rem; color: #64748b; max-width: 300px;">
+            <span style="float: left;">1x</span>
+            <span style="float: right;">5x</span>
+            <div style="clear: both;"></div>
+        </div>
+    </div>
+
+    <button id="record-btn">START</button>
+    <div id="mic-warning"
+        style="display:none; color:#ef4444; margin:10px; font-size:0.9rem; background:rgba(239, 68, 68, 0.1); padding:10px; border-radius:8px; border:1px solid #ef4444; max-width: 400px; text-align: left;">
+        <strong>Microphone Access Blocked!</strong><br>
+        Modern browsers require a "Secure Context" for the mic. To fix this on Android Chrome:<br><br>
+        1. Open <b>chrome://flags</b><br>
+        2. Search: <b>Insecure origins treated as secure</b><br>
+        3. Add: <span id="current-url"></span><br>
+        4. Enable & Relaunch.
+    </div>
+    <div id="transcription-box">
+        <div id="placeholder">Transcriptions will appear here...</div>
+    </div>
+
+    <script>
+        const socket = io({
+            transports: ['websocket', 'polling'],
+            reconnection: true,
+            reconnectionDelay: 1000,
+            reconnectionAttempts: 5,
+            timeout: 20000
+        });
+        const recordBtn = document.getElementById('record-btn');
+        const statusDiv = document.getElementById('status');
+        const box = document.getElementById('transcription-box');
+        const warning = document.getElementById('mic-warning');
+        const micSelect = document.getElementById('mic-select');
+        const volumeSlider = document.getElementById('volume-slider');
+        const volumeValue = document.getElementById('volume-value');
+
+        // Update volume display and gain node
+        volumeSlider.addEventListener('input', (e) => {
+            const gain = e.target.value / 10; // Convert 1-50 to 0.1-5.0
+            volumeValue.textContent = `${gain.toFixed(1)}x`;
+
+            // Update gain node if recording
+            if (gainNode) {
+                gainNode.gain.value = gain;
+                console.log(`Gain updated to: ${gain.toFixed(1)}x`);
+            }
+        });
+
+        // Populate microphone list
+        async function loadMicrophones() {
+            try {
+                // Request permission first to get full device labels
+                await navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+                    stream.getTracks().forEach(track => track.stop());
+                });
+
+                const devices = await navigator.mediaDevices.enumerateDevices();
+                const audioInputs = devices.filter(device => device.kind === 'audioinput');
+
+                // Clear existing options except default
+                micSelect.innerHTML = '<option value="">Default Microphone</option>';
+
+                // Add each microphone
+                audioInputs.forEach((device, index) => {
+                    const option = document.createElement('option');
+                    option.value = device.deviceId;
+                    option.textContent = device.label || `Microphone ${index + 1}`;
+                    micSelect.appendChild(option);
+                });
+
+                console.log(`Found ${audioInputs.length} microphone(s)`);
+            } catch (err) {
+                console.error('Error loading microphones:', err);
+            }
+        }
+
+        // Detect if mic is accessible
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            warning.style.display = 'block';
+            document.getElementById('current-url').textContent = location.origin;
+            recordBtn.style.opacity = '0.5';
+            statusDiv.textContent = 'Setup Required';
+        } else {
+            // Load available microphones
+            loadMicrophones();
+        }
+
+        let isRecording = false;
+        let audioContext;
+        let processor;
+        let input;
+        let gainNode;
+        let wakeLock = null;
+
+        // Request wake lock to keep screen on
+        async function requestWakeLock() {
+            try {
+                if ('wakeLock' in navigator) {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                    console.log('Wake Lock active - screen will stay on');
+
+                    wakeLock.addEventListener('release', () => {
+                        console.log('Wake Lock released');
+                    });
+                } else {
+                    console.log('Wake Lock API not supported');
+                }
+            } catch (err) {
+                console.error('Wake Lock error:', err);
+            }
+        }
+
+        // Release wake lock
+        function releaseWakeLock() {
+            if (wakeLock !== null) {
+                wakeLock.release();
+                wakeLock = null;
+            }
+        }
+
+        // Re-acquire wake lock when page becomes visible again
+        document.addEventListener('visibilitychange', async () => {
+            if (wakeLock !== null && document.visibilityState === 'visible') {
+                await requestWakeLock();
+            }
+        });
+
+
+        recordBtn.onclick = async () => {
+            if (!isRecording) {
+                try {
+                    // Build audio constraints with optional deviceId
+                    const constraints = { audio: true };
+                    const selectedMicId = micSelect.value;
+
+                    if (selectedMicId) {
+                        constraints.audio = { deviceId: { exact: selectedMicId } };
+                        console.log(`Using microphone: ${micSelect.options[micSelect.selectedIndex].text}`);
+                    } else {
+                        console.log('Using default microphone');
+                    }
+
+                    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+                    await requestWakeLock(); // Keep screen on
+                    startStreaming(stream);
+                    recordBtn.textContent = 'STOP';
+                    recordBtn.classList.add('recording');
+                    statusDiv.textContent = 'Recording and translating...';
+                    isRecording = true;
+                } catch (err) {
+                    console.error('Error accessing mic:', err);
+                    alert('Could not access microphone. Make sure you use HTTPS if not on localhost.');
+                }
+            } else {
+                stopStreaming();
+                releaseWakeLock(); // Allow screen to sleep
+                recordBtn.textContent = 'START';
+                recordBtn.classList.remove('recording');
+                statusDiv.textContent = 'Stopped';
+                isRecording = false;
+            }
+        };
+
+        function startStreaming(stream) {
+            audioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+            input = audioContext.createMediaStreamSource(stream);
+
+            // Create gain node for volume control
+            gainNode = audioContext.createGain();
+            const currentGain = volumeSlider.value / 10; // Convert 1-50 to 0.1-5.0
+            gainNode.gain.value = currentGain;
+            console.log(`Initial gain set to: ${currentGain.toFixed(1)}x`);
+
+            // We'll use a script processor as it's simplest for a quick server demo
+            processor = audioContext.createScriptProcessor(4096, 1, 1);
+
+            // Connect audio chain: input -> gain -> processor -> destination
+            input.connect(gainNode);
+            gainNode.connect(processor);
+            processor.connect(audioContext.destination);
+
+            processor.onaudioprocess = (e) => {
+                if (!isRecording) return;
+                const left = e.inputBuffer.getChannelData(0);
+                // Convert to 16-bit PCM
+                const pcm16 = convertFloat32ToInt16(left);
+                socket.emit('audio_chunk', pcm16.buffer);
+            };
+        }
+
+        // Update gain in real-time when slider changes
+        volumeSlider.addEventListener('input', (e) => {
+            const gain = e.target.value / 10; // Convert 1-50 to 0.1-5.0
+            volumeValue.textContent = `${gain.toFixed(1)}x`;
+
+            // Update gain node if recording
+            if (gainNode) {
+                gainNode.gain.value = gain;
+                console.log(`Gain updated to: ${gain.toFixed(1)}x`);
+            }
+        });
+
+        function stopStreaming() {
+            if (processor) processor.disconnect();
+            if (input) input.disconnect();
+            if (audioContext) audioContext.close();
+        }
+
+        function convertFloat32ToInt16(buffer) {
+            let l = buffer.length;
+            let buf = new Int16Array(l);
+            while (l--) {
+                buf[l] = Math.min(1, buffer[l]) * 0x7FFF;
+            }
+            return buf;
+        }
+
+        socket.on('transcription', (data) => {
+            document.getElementById('placeholder')?.remove();
+            const div = document.createElement('div');
+            div.className = 'entry';
+            div.innerHTML = `
+                <div class="orig">${data.original}</div>
+                <div class="trans">${data.translated}</div>
+            `;
+            box.prepend(div);
+
+            // Auto-scroll to top to show newest content
+            box.scrollTo({
+                top: 0,
+                behavior: 'smooth'
+            });
+        });
+
+        socket.on('connect', () => statusDiv.textContent = 'Connected to server');
+        socket.on('disconnect', () => statusDiv.textContent = 'Disconnected');
+    </script>
+</body>
+
+</html>
