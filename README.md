@@ -26,6 +26,7 @@ conda create -n amharic_translator python=3.12
 conda activate amharic_translator
 
 # Install dependencies
+```
 pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
 pip install transformers deep-translator scipy pygame flask flask-socketio pyaudio
 ```
